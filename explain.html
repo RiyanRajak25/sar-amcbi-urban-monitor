@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SAR Engine — Technical Explanation</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --bg: #0b0f1a;
+      --surface: #141928;
+      --surface2: #1c2438;
+      --border: #2a3450;
+      --accent: #00d4aa;
+      --accent2: #4f8ef7;
+      --accent3: #f7a84f;
+      --red: #ff5e7a;
+      --text: #e4eaf5;
+      --muted: #7a8aaa;
+      --code-bg: #0d1320;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Inter', sans-serif;
+      font-size: 16px;
+      line-height: 1.7;
+    }
+
+    /* ── Hero ─────────────────────────────────────────── */
+    .hero {
+      background: linear-gradient(135deg, #060c1a 0%, #0f1f3d 50%, #091828 100%);
+      border-bottom: 1px solid var(--border);
+      padding: 60px 40px 50px;
+      text-align: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .hero::before {
+      content: '';
+      position: absolute;
+      top: -80px; left: 50%; transform: translateX(-50%);
+      width: 600px; height: 600px;
+      background: radial-gradient(circle, #00d4aa18 0%, transparent 65%);
+      pointer-events: none;
+    }
+    .hero-badge {
+      display: inline-block;
+      background: #00d4aa18;
+      border: 1px solid #00d4aa44;
+      color: var(--accent);
+      padding: 4px 14px;
+      border-radius: 20px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      margin-bottom: 18px;
+    }
+    .hero h1 {
+      font-size: clamp(28px, 5vw, 48px);
+      font-weight: 800;
+      background: linear-gradient(135deg, #00d4aa, #4f8ef7);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      line-height: 1.2;
+      margin-bottom: 14px;
+    }
+    .hero p {
+      color: var(--muted);
+      font-size: 16px;
+      max-width: 600px;
+      margin: 0 auto;
+    }
+    .hero-stats {
+      display: flex;
+      justify-content: center;
+      gap: 32px;
+      margin-top: 36px;
+      flex-wrap: wrap;
+    }
+    .stat {
+      text-align: center;
+    }
+    .stat-value {
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .stat-label {
+      font-size: 12px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+    }
+
+    /* ── Layout ────────────────────────────────────────── */
+    .container {
+      max-width: 900px;
+      margin: 0 auto;
+      padding: 48px 24px 80px;
+    }
+
+    /* ── Pipeline Diagram ──────────────────────────────── */
+    .pipeline {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0;
+      margin: 40px 0;
+    }
+    .pipeline-step {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 24px;
+      width: 100%;
+      max-width: 560px;
+      transition: border-color 0.2s;
+    }
+    .pipeline-step:hover { border-color: var(--accent); }
+    .step-num {
+      width: 36px; height: 36px;
+      border-radius: 50%;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      color: #000;
+      font-weight: 700;
+      font-size: 14px;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .step-text strong { display: block; font-size: 14px; color: var(--text); }
+    .step-text span { font-size: 12px; color: var(--muted); }
+    .pipeline-arrow {
+      color: var(--accent);
+      font-size: 22px;
+      line-height: 1;
+      padding: 4px 0;
+    }
+
+    /* ── Section ───────────────────────────────────────── */
+    .section {
+      margin-top: 56px;
+    }
+    .section-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: #00d4aa12;
+      border: 1px solid #00d4aa30;
+      border-radius: 8px;
+      padding: 4px 12px;
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      margin-bottom: 12px;
+    }
+    .section h2 {
+      font-size: 26px;
+      font-weight: 700;
+      color: var(--text);
+      margin-bottom: 6px;
+    }
+    .section h3 {
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--text);
+      margin: 28px 0 10px;
+    }
+    .section p { color: #bcc8df; margin-bottom: 14px; }
+
+    /* ── Comparison Table ──────────────────────────────── */
+    .compare-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin: 24px 0;
+    }
+    .compare-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    .compare-card.optical { border-top: 3px solid var(--accent3); }
+    .compare-card.sar { border-top: 3px solid var(--accent); }
+    .compare-card h4 { font-size: 15px; margin-bottom: 12px; }
+    .compare-card.optical h4 { color: var(--accent3); }
+    .compare-card.sar h4 { color: var(--accent); }
+    .badge { display: inline-block; padding: 2px 9px; border-radius: 10px; font-size: 12px; font-weight: 600; margin-bottom: 5px; }
+    .badge.yes { background: #00d4aa20; color: var(--accent); }
+    .badge.no { background: #ff5e7a20; color: var(--red); }
+    .compare-row { display: flex; justify-content: space-between; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--border); font-size: 13px; color: var(--muted); }
+    .compare-row:last-child { border-bottom: none; }
+
+    /* ── Code Block ────────────────────────────────────── */
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--accent);
+      border-radius: 10px;
+      padding: 20px 22px;
+      overflow-x: auto;
+      margin: 16px 0;
+    }
+    code {
+      font-family: 'Fira Code', monospace;
+      font-size: 13px;
+      color: #a8d8b8;
+      line-height: 1.7;
+    }
+    .kw { color: #4f8ef7; }
+    .fn { color: #00d4aa; }
+    .cm { color: #5a7290; font-style: italic; }
+    .st { color: #f7a84f; }
+    .num { color: #c792ea; }
+
+    /* ── Data Table ────────────────────────────────────── */
+    .data-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 20px 0;
+      font-size: 14px;
+    }
+    .data-table th {
+      background: var(--surface2);
+      color: var(--accent);
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      padding: 10px 14px;
+      text-align: left;
+      border-bottom: 2px solid var(--border);
+    }
+    .data-table td {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      color: #bcc8df;
+      vertical-align: top;
+    }
+    .data-table tr:last-child td { border-bottom: none; }
+    .data-table tr:hover td { background: #ffffff06; }
+    .tag-yes { color: var(--accent); font-weight: 600; }
+    .tag-no { color: var(--red); font-weight: 600; }
+    .tag-maybe { color: var(--accent3); font-weight: 600; }
+
+    /* ── Scatter Diagram ───────────────────────────────── */
+    .bounce-diagram {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 28px 24px;
+      margin: 20px 0;
+      font-family: 'Fira Code', monospace;
+      font-size: 13px;
+      color: #9ab5cc;
+      line-height: 1.8;
+    }
+    .bounce-diagram .highlight { color: var(--accent); font-weight: 600; }
+    .bounce-diagram .arrow { color: var(--accent2); }
+
+    /* ── Threshold Cards ───────────────────────────────── */
+    .threshold-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      margin: 20px 0;
+    }
+    .threshold-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .threshold-card h5 {
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+    .threshold-value {
+      font-size: 28px;
+      font-weight: 700;
+      color: var(--accent);
+      font-family: 'Fira Code', monospace;
+    }
+    .threshold-desc { font-size: 13px; color: var(--muted); margin-top: 6px; }
+
+    /* ── Divider ───────────────────────────────────────── */
+    hr { border: none; border-top: 1px solid var(--border); margin: 48px 0; }
+
+    /* ── Callout ───────────────────────────────────────── */
+    .callout {
+      background: #00d4aa0f;
+      border: 1px solid #00d4aa30;
+      border-left: 4px solid var(--accent);
+      border-radius: 0 12px 12px 0;
+      padding: 16px 20px;
+      margin: 20px 0;
+      font-size: 14px;
+      color: #bdecd8;
+    }
+    .callout strong { color: var(--accent); }
+
+    /* ── Advantages List ───────────────────────────────── */
+    .adv-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin: 20px 0;
+    }
+    .adv-item {
+      display: flex;
+      gap: 12px;
+      align-items: flex-start;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .adv-icon { font-size: 22px; flex-shrink: 0; }
+    .adv-title { font-size: 14px; font-weight: 600; color: var(--text); }
+    .adv-desc { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    /* ── Footer ────────────────────────────────────────── */
+    .footer {
+      text-align: center;
+      padding: 24px;
+      border-top: 1px solid var(--border);
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    @media (max-width: 600px) {
+      .compare-grid, .threshold-grid, .adv-list { grid-template-columns: 1fr; }
+      .hero { padding: 40px 20px 36px; }
+    }
+  </style>
+</head>
+<body>
+
+<!-- ─── Hero ──────────────────────────────────────────────────────────── -->
+<div class="hero">
+  <div class="hero-badge">🛰️ Technical Documentation</div>
+  <h1>Sentinel-1 SAR Engine</h1>
+  <p>How the Urban Expansion Detector uses Synthetic Aperture Radar to detect built-up areas — day, night, and through clouds.</p>
+  <div class="hero-stats">
+    <div class="stat"><div class="stat-value">C-band</div><div class="stat-label">Radar Frequency</div></div>
+    <div class="stat"><div class="stat-value">~10m</div><div class="stat-label">Ground Resolution</div></div>
+    <div class="stat"><div class="stat-value">6 days</div><div class="stat-label">Revisit Time</div></div>
+    <div class="stat"><div class="stat-value">Free</div><div class="stat-label">Copernicus Open Data</div></div>
+  </div>
+</div>
+
+<div class="container">
+
+  <!-- ─── What is SAR ───────────────────────────────────────────────── -->
+  <div class="section">
+    <div class="section-tag">📡 Fundamentals</div>
+    <h2>What is Synthetic Aperture Radar?</h2>
+    <p>
+      Unlike optical satellites (e.g., Sentinel-2), which passively measure sunlight reflected from Earth's surface, 
+      Sentinel-1 is an <strong>active radar sensor</strong>. It transmits its own microwave pulses (~5.6 cm wavelength), 
+      then measures how much energy bounces back from the ground.
+    </p>
+
+    <div class="compare-grid">
+      <div class="compare-card optical">
+        <h4>📷 Optical (Sentinel-2)</h4>
+        <div class="compare-row"><span>Works at night</span><span class="badge no">✗ No</span></div>
+        <div class="compare-row"><span>Penetrates clouds</span><span class="badge no">✗ No</span></div>
+        <div class="compare-row"><span>Needs sunlight</span><span class="badge yes">✓ Yes</span></div>
+        <div class="compare-row"><span>Color information</span><span class="badge yes">✓ Rich</span></div>
+      </div>
+      <div class="compare-card sar">
+        <h4>📡 SAR (Sentinel-1)</h4>
+        <div class="compare-row"><span>Works at night</span><span class="badge yes">✓ Yes</span></div>
+        <div class="compare-row"><span>Penetrates clouds</span><span class="badge yes">✓ Yes</span></div>
+        <div class="compare-row"><span>Needs sunlight</span><span class="badge no">✗ No</span></div>
+        <div class="compare-row"><span>All-weather capable</span><span class="badge yes">✓ Always</span></div>
+      </div>
+    </div>
+  </div>
+
+  <hr />
+
+  <!-- ─── Pipeline ─────────────────────────────────────────────────── -->
+  <div class="section">
+    <div class="section-tag">⚙️ Processing Pipeline</div>
+    <h2>How the SAR Engine Works</h2>
+    <p>The SAR engine processes satellite data through five sequential stages, from satellite catalog query to binary built-up classification.</p>
+
+    <div class="pipeline">
+      <div class="pipeline-step">
+        <div class="step-num">1</div>
+        <div class="step-text">
+          <strong>Catalog Query</strong>
+          <span>query_sentinel1() — Find the right satellite scene from STAC API</span>
+        </div>
+      </div>
+      <div class="pipeline-arrow">↓</div>
+      <div class="pipeline-step">
+        <div class="step-num">2</div>
+        <div class="step-text">
+          <strong>Band Loading</strong>
+          <span>load_sar_bands() — Stream VV & VH polarization arrays from AWS S3</span>
+        </div>
+      </div>
+      <div class="pipeline-arrow">↓</div>
+      <div class="pipeline-step">
+        <div class="step-num">3</div>
+        <div class="step-text">
+          <strong>dB Conversion</strong>
+          <span>convert_to_db() — Convert raw DN integers → calibrated decibels</span>
+        </div>
+      </div>
+      <div class="pipeline-arrow">↓</div>
+      <div class="pipeline-step">
+        <div class="step-num">4</div>
+        <div class="step-text">
+          <strong>Urban Indices</strong>
+          <span>compute_sar_urban_indices() — Compute VV, VH, and cross-pol difference</span>
+        </div>
+      </div>
+      <div class="pipeline-arrow">↓</div>
+      <div class="pipeline-step">
+        <div class="step-num">5</div>
+        <div class="step-text">
+          <strong>Built-up Mask</strong>
+          <span>generate_sar_builtup_mask() — Dual-threshold classification</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <hr />
+
+  <!-- ─── Stage 1 ───────────────────────────────────────────────────── -->
+  <div class="section">
+    <div class="section-tag">Stage 1</div>
+    <h2>Catalog Query</h2>
+    <p>
+      The engine connects to the <strong>Element84 Earth Search STAC API</strong> — a free, public satellite imagery 
+      catalog — and searches for Sentinel-1 GRD (Ground Range Detected) scenes covering the user's bounding box.
+    </p>
+    <p>
+      <strong>STAC</strong> (SpatioTemporal Asset Catalog) is a standardized open format for satellite imagery metadata, 
+      allowing the engine to discover and access imagery without downloading entire archives.
+    </p>
+    <pre><code><span class="cm"># Search within ±60 days of the target date</span>
+start = target_date - timedelta(<span class="num">60</span>)
+end   = target_date + timedelta(<span class="num">60</span>)
+
+<span class="cm"># Query STAC catalog</span>
+search = client.search(
+    collections=[<span class="st">"sentinel-1-grd"</span>],
+    bbox=bbox,
+    datetime=datetime_range,
+)
+
+<span class="cm"># Pick scene closest to target date</span>
+best_item = min(items, key=<span class="kw">lambda</span> i: abs(i.date - target_date))</code></pre>
+    <div class="callout">
+      <strong>No API key needed.</strong> All Sentinel-1 data is freely available under the European Space Agency's Copernicus open data programme.
+    </div>
+  </div>
+
+  <hr />
+
+  <!-- ─── Stage 2 ───────────────────────────────────────────────────── -->
+  <div class="section">
+    <div class="section-tag">Stage 2</div>
+    <h2>Band Loading — VV and VH Polarizations</h2>
+    <p>
+      The engine streams only the region of interest from a Cloud-Optimized GeoTIFF (COG) hosted on AWS S3 — 
+      no full-scene downloads required (~1 GB per scene avoided).
+    </p>
+
+    <h3>What are VV and VH Polarizations?</h3>
+    <p>Sentinel-1 transmits radar pulses in a vertical direction and records two return channels:</p>
+
+    <table class="data-table">
+      <thead>
+        <tr><th>Polarization</th><th>Transmit</th><th>Receive</th><th>Strong for</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><strong>VV</strong></td><td>Vertical</td><td>Vertical</td><td>Buildings, roads, smooth surfaces</td></tr>
+        <tr><td><strong>VH</strong></td><td>Vertical</td><td>Horizontal</td><td>Vegetation (volume scattering)</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Window Calculation Challenge</h3>
+    <p>
+      Sentinel-1 GRD files in the STAC catalog have <code>src.crs = None</code> — no embedded coordinate 
+      reference system. The engine solves this by computing pixel offsets using the scene's geographic footprint:
+    </p>
+    <pre><code><span class="cm"># Map longitude → column pixel offset</span>
+col_off = ((bbox[0] - x_min) / (x_max - x_min)) × src.width
+
+<span class="cm"># Map latitude → row pixel offset (rows go top-to-bottom)</span>
+row_off = ((y_max - bbox[3]) / (y_max - y_min)) × src.height</code></pre>
+  </div>
+
+  <hr />
+
+  <!-- ─── Stage 3 ───────────────────────────────────────────────────── -->
+  <div class="section">
+    <div class="section-tag">Stage 3</div>
+    <h2>dB Conversion</h2>
+    <p>
+      Raw Sentinel-1 pixel values are stored as uncalibrated integer <strong>Digital Numbers (DN)</strong>. 
+      These must be converted to physically meaningful <strong>decibels (dB)</strong>:
+    </p>
+    <pre><code>σ° (dB) = 10 × log₁₀(DN / 1000.0)</code></pre>
+
+    <h3>Typical Backscatter Values by Surface Type</h3>
+    <table class="data-table">
+      <thead>
+        <tr><th>Surface Type</th><th>Typical σ° (VV)</th><th>Urban?</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>🏢 Buildings / Urban</td><td>+15 to +30 dB</td><td class="tag-yes">✓ Yes</td></tr>
+        <tr><td>🌾 Agricultural Fields</td><td>-5 to +5 dB</td><td class="tag-no">✗ No</td></tr>
+        <tr><td>🌿 Dense Vegetation</td><td>-10 to +5 dB</td><td class="tag-no">✗ No</td></tr>
+        <tr><td>🛣️ Bare Soil / Dry Land</td><td>-15 to 0 dB</td><td class="tag-maybe">⚠ Maybe</td></tr>
+        <tr><td>🌊 Calm Water</td><td>-25 to -15 dB</td><td class="tag-no">✗ No</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <hr />
+
+  <!-- ─── Stage 4 ───────────────────────────────────────────────────── -->
+  <div class="section">
+    <div class="section-tag">Stage 4</div>
+    <h2>Urban Indices — The Physics of Double-Bounce</h2>
+    <p>
+      The key insight is that <strong>buildings behave like corner reflectors</strong> — 
+      they return radar energy much more strongly in the VV channel than the VH channel.
+    </p>
+
+    <div class="bounce-diagram">
+      <span class="highlight">Radar Pulse (↕ Vertical)</span><br/>
+      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;│<br/>
+      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;▼<br/>
+      <span class="arrow">&nbsp;Ground Plane ──►</span> <span>bounces up</span> <span class="arrow">──►</span> Building Wall <span class="arrow">──►</span> reflects back <span class="arrow">──►</span> <span class="highlight">Sensor</span><br/>
+      &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;(strong <span class="highlight">VV</span> ↕ return)
+    </div>
+
+    <p>
+      Vegetation, by contrast, scatters the signal in all directions <em>(volume scattering)</em>, 
+      generating comparable VV and VH energy — making the cross-pol difference small.
+    </p>
+
+    <h3>Cross-Polarization Difference as Discriminator</h3>
+    <pre><code>diff_dB = VV_dB − VH_dB</code></pre>
+
+    <table class="data-table">
+      <thead>
+        <tr><th>Surface</th><th>VV</th><th>VH</th><th>VV − VH</th><th>Classified</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>🏢 Buildings</td><td>Very High</td><td>Low</td><td class="tag-yes">Large Positive</td><td class="tag-yes">✓ Urban</td></tr>
+        <tr><td>🌿 Vegetation</td><td>Medium</td><td>Medium-High</td><td class="tag-no">Small / Negative</td><td class="tag-no">✗ Rejected</td></tr>
+        <tr><td>🌾 Bare Soil</td><td>Medium</td><td>Medium-Low</td><td class="tag-maybe">Moderate</td><td class="tag-maybe">⚠ Ambiguous</td></tr>
+        <tr><td>🌊 Water</td><td>Very Low</td><td>Very Low</td><td class="tag-no">Near Zero</td><td class="tag-no">✗ Rejected</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <hr />
+
+  <!-- ─── Stage 5 ───────────────────────────────────────────────────── -->
+  <div class="section">
+    <div class="section-tag">Stage 5</div>
+    <h2>Built-up Mask — Dual-Threshold Classification</h2>
+    <p>A pixel is classified as <strong>built-up</strong> only when both conditions pass simultaneously:</p>
+    <pre><code>built_up = (VV_dB ≥ threshold_VV)  <span class="kw">AND</span>  (diff_dB ≥ threshold_ratio)</code></pre>
+
+    <div class="threshold-grid">
+      <div class="threshold-card">
+        <h5>VV Backscatter Threshold</h5>
+        <div class="threshold-value">−10 dB</div>
+        <div class="threshold-desc">Confirms strong corner-reflector response from solid structures.</div>
+      </div>
+      <div class="threshold-card">
+        <h5>VV / VH Difference</h5>
+        <div class="threshold-value">+3 dB</div>
+        <div class="threshold-desc">Eliminates vegetation, volume scattering, and bare soil false positives.</div>
+      </div>
+    </div>
+
+    <h3>Why Two Conditions?</h3>
+    <table class="data-table">
+      <thead>
+        <tr><th>Land Cover</th><th>Passes VV Rule?</th><th>Passes Ratio Rule?</th><th>Final Result</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>🏢 Buildings</td><td class="tag-yes">✓ Yes</td><td class="tag-yes">✓ Yes</td><td class="tag-yes">✓ Built-up</td></tr>
+        <tr><td>🌿 Dense Vegetation</td><td class="tag-maybe">⚠ Maybe</td><td class="tag-no">✗ No</td><td class="tag-no">✗ Rejected</td></tr>
+        <tr><td>🪨 Bare Rock / Dry Sand</td><td class="tag-yes">✓ Yes</td><td class="tag-no">✗ No</td><td class="tag-no">✗ Rejected</td></tr>
+        <tr><td>🌊 Calm Water</td><td class="tag-no">✗ No</td><td class="tag-no">✗ No</td><td class="tag-no">✗ Rejected</td></tr>
+      </tbody>
+    </table>
+
+    <div class="callout">
+      The resulting output is a <strong>binary 2D NumPy array</strong> — <code>True = built-up</code>, 
+      <code>False = non-built-up</code>. This mask is then compared between two time periods (T₁ and T₂) 
+      to quantify urban expansion in km².
+    </div>
+  </div>
+
+  <hr />
+
+  <!-- ─── Advantages ────────────────────────────────────────────────── -->
+  <div class="section">
+    <div class="section-tag">✅ Advantages</div>
+    <h2>Why SAR for Urban Monitoring?</h2>
+
+    <div class="adv-list">
+      <div class="adv-item">
+        <div class="adv-icon">☁️</div>
+        <div>
+          <div class="adv-title">Cloud-Free</div>
+          <div class="adv-desc">Radar microwaves penetrate clouds — no cloud cover filtering needed.</div>
+        </div>
+      </div>
+      <div class="adv-item">
+        <div class="adv-icon">🌙</div>
+        <div>
+          <div class="adv-title">Day & Night</div>
+          <div class="adv-desc">Works equally in daylight and full darkness — illumination-independent.</div>
+        </div>
+      </div>
+      <div class="adv-item">
+        <div class="adv-icon">🔁</div>
+        <div>
+          <div class="adv-title">High Revisit</div>
+          <div class="adv-desc">6–12 day global repeat cycle from Sentinel-1A and 1B combined.</div>
+        </div>
+      </div>
+      <div class="adv-item">
+        <div class="adv-icon">💰</div>
+        <div>
+          <div class="adv-title">Completely Free</div>
+          <div class="adv-desc">ESA Copernicus open data — no cost for access or download.</div>
+        </div>
+      </div>
+      <div class="adv-item">
+        <div class="adv-icon">🏗️</div>
+        <div>
+          <div class="adv-title">Physical Interpretability</div>
+          <div class="adv-desc">Double-bounce scattering is directly linked to building geometry.</div>
+        </div>
+      </div>
+      <div class="adv-item">
+        <div class="adv-icon">🌍</div>
+        <div>
+          <div class="adv-title">Global Coverage</div>
+          <div class="adv-desc">Consistent global acquisitions every orbit — works anywhere on Earth.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- ─── Footer ─────────────────────────────────────────────────────── -->
+<div class="footer">
+  SAR Engine — Urban Expansion Detector &nbsp;•&nbsp; Sentinel-1 GRD (C-band, IW mode) &nbsp;•&nbsp; ESA Copernicus Programme &nbsp;•&nbsp; August 2026
+</div>
+
+</body>
+</html>
